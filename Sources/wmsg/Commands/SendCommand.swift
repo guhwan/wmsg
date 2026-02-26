@@ -81,7 +81,15 @@ struct SendCommand: ParsableCommand {
 
             let recipientTyped = runStage("type-recipient", retries: maxRetries) {
                 print("🔍 Typing recipient name: \(recipient)")
+
+                // As requested: after Cmd+N, press Tab twice to activate search field
+                sendKey(keyCode: 48, modifiers: []) // Tab
+                Thread.sleep(forTimeInterval: delay * 0.35)
+                sendKey(keyCode: 48, modifiers: []) // Tab
+                Thread.sleep(forTimeInterval: delay * 0.5)
+
                 if let focused = app.focusedElement() {
+                    traceElement(focused, label: "focused-after-tabx2")
                     _ = ax.focusWithVerification(focused, label: "search field")
                 }
 
