@@ -75,30 +75,49 @@ struct ReadCommand: ParsableCommand {
             return
         }
         
-        // Look for scroll area with messages
+        // 1) Try scroll areas (preferred)
         let scrollAreas = window.findChildren(role: "AXScrollArea")
-        
         for area in scrollAreas {
-            // Check if this looks like a message area
             let staticTexts = area.findChildren(role: "AXStaticText")
-            
             if staticTexts.count > 3 {
-                // This is likely the message area
-                print("�_messages:")
-                print("")
-                
-                for (index, text) in staticTexts.prefix(limit).enumerated() {
-                    if let value = text.stringValue, !value.isEmpty {
-                        let truncated = value.count > 100 ? String(value.prefix(100)) + "..." : value
-                        print("  [\(index + 1)] \(truncated)")
-                    }
-                }
-                return
+                if printMessages(from: staticTexts, limit: limit) { return }
             }
         }
-        
+
+        // 2) Fallback: search all static texts in window
+        let allTexts = window.findChildren(role: "AXStaticText")
+        if printMessages(from: allTexts, limit: limit) { return }
+
         print("⚠️  Could not find message content area")
         print("   Try using 'wmsg inspect' to explore the UI structure")
+    }
+
+    func printMessages(from texts: [UIElement], limit: Int) -> Bool {
+        let ignore = [
+            "이름 또는 번호 검색",
+            "Search name or number",
+            "메시지 작성",
+            "Type a message",
+            "WhatsApp",
+        ]
+
+        let filtered = texts.compactMap { el -> String? in
+            guard let v = el.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !v.isEmpty else { return nil }
+            if ignore.contains(where: { v.localizedCaseInsensitiveContains($0) }) { return nil }
+            if v.count <= 1 { return nil }
+            return v
+        }
+
+        guard filtered.count >= 3 else { return false }
+
+        print("📨 Messages:")
+        print("")
+        for (idx, msg) in filtered.suffix(limit).enumerated() {
+            let truncated = msg.count > 160 ? String(msg.prefix(160)) + "..." : msg
+            print("  [\(idx + 1)] \(truncated)")
+        }
+        return true
     }
 
     // Helpers
