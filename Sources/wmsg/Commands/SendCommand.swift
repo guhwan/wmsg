@@ -96,13 +96,15 @@ struct SendCommand: ParsableCommand {
                 // As requested: after Cmd+N, press Tab twice to activate search field
                 // Hard block for accidental Cmd+Tab: clear modifiers + extra settle
                 clearModifierKeys(source: nil)
-                Thread.sleep(forTimeInterval: delay * 0.2)
+                Thread.sleep(forTimeInterval: delay * 0.4)
                 sendKey(keyCode: 48, modifiers: []) // Tab
-                Thread.sleep(forTimeInterval: delay * 0.35)
+                Thread.sleep(forTimeInterval: delay * 0.8)
                 clearModifierKeys(source: nil)
-                Thread.sleep(forTimeInterval: delay * 0.2)
+                Thread.sleep(forTimeInterval: delay * 0.4)
                 sendKey(keyCode: 48, modifiers: []) // Tab
-                Thread.sleep(forTimeInterval: delay * 0.5)
+                Thread.sleep(forTimeInterval: delay * 0.8)
+                clearModifierKeys(source: nil)
+                Thread.sleep(forTimeInterval: delay * 0.4)
 
                 if let focused = app.focusedElement() {
                     traceElement(focused, label: "focused-after-tabx2")

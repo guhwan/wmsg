@@ -48,15 +48,17 @@ struct ReadCommand: ParsableCommand {
         sendKey(keyCode: 45, modifiers: .command) // Cmd+N
         Thread.sleep(forTimeInterval: delay * 2)
 
-        // Tab twice to ensure search field focus (with modifier hard reset)
+        // Tab twice to ensure search field focus (strong modifier reset + extra delay)
         clearModifierKeys(source: nil)
-        Thread.sleep(forTimeInterval: delay * 0.2)
+        Thread.sleep(forTimeInterval: delay * 0.4)
         sendKey(keyCode: 48, modifiers: [])
-        Thread.sleep(forTimeInterval: delay * 0.35)
+        Thread.sleep(forTimeInterval: delay * 0.8)
         clearModifierKeys(source: nil)
-        Thread.sleep(forTimeInterval: delay * 0.2)
+        Thread.sleep(forTimeInterval: delay * 0.4)
         sendKey(keyCode: 48, modifiers: [])
-        Thread.sleep(forTimeInterval: delay * 0.5)
+        Thread.sleep(forTimeInterval: delay * 0.8)
+        clearModifierKeys(source: nil)
+        Thread.sleep(forTimeInterval: delay * 0.4)
 
         // Clear + paste recipient
         sendKey(keyCode: 0, modifiers: .command) // Cmd+A
