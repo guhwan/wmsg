@@ -292,6 +292,9 @@ struct SendCommand: ParsableCommand {
             if modifiers.contains(.option) {
                 flags.insert(.maskAlternate)
             }
+            if modifiers.contains(.control) {
+                flags.insert(.maskControl)
+            }
 
             let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
             let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
