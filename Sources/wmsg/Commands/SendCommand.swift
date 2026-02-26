@@ -212,6 +212,11 @@ struct SendCommand: ParsableCommand {
     }
 
     func ensureWhatsAppFront(_ app: WhatsAppApp) -> Bool {
+        // Prefer launching/bringing forward via `open -a WhatsApp.app`
+        launchWhatsAppViaOpen()
+        Thread.sleep(forTimeInterval: delay * 0.25)
+
+        // Keep activate as secondary fallback
         app.process?.activate(options: [.activateIgnoringOtherApps])
         Thread.sleep(forTimeInterval: delay * 0.3)
 
@@ -224,6 +229,19 @@ struct SendCommand: ParsableCommand {
         let ok = current.processIdentifier == wa.processIdentifier
         traceLog("front-check: current=\(current.localizedName ?? "?") ok=\(ok)")
         return ok
+    }
+
+    func launchWhatsAppViaOpen() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-a", "WhatsApp.app"]
+        do {
+            try p.run()
+            p.waitUntilExit()
+            traceLog("open -a WhatsApp.app exit=\(p.terminationStatus)")
+        } catch {
+            traceLog("open -a failed: \(error)")
+        }
     }
 
     // Wait for focused element
