@@ -56,10 +56,6 @@ struct SendCommand: ParsableCommand {
         let ax = AXActionRunner(traceEnabled: trace)
         
         do {
-            // Explicit first-step launch/focus via open -a (once at command start)
-            launchWhatsAppViaOpen()
-            Thread.sleep(forTimeInterval: delay * 0.4)
-
             let app = try WhatsAppApp()
 
             let activated = runStage("activate-whatsapp", retries: maxRetries) {
@@ -78,9 +74,7 @@ struct SendCommand: ParsableCommand {
                 Thread.sleep(forTimeInterval: delay * 2)
                 if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 3) {
                     traceElement(focused, label: "focused-after-cmdN")
-                    let ok = isSearchFieldFocused(app)
-                    traceLog("search-focused-after-cmdN=\(ok)")
-                    return ok
+                    return true
                 }
                 return false
             }
@@ -218,26 +212,22 @@ struct SendCommand: ParsableCommand {
     }
 
     func ensureWhatsAppFront(_ app: WhatsAppApp) -> Bool {
-        guard let wa = app.process else {
-            traceLog("front-check: missing wa process")
+        // Prefer launching/bringing forward via `open -a WhatsApp.app`
+        launchWhatsAppViaOpen()
+        Thread.sleep(forTimeInterval: delay * 0.25)
+
+        // Keep activate as secondary fallback
+        app.process?.activate(options: [.activateIgnoringOtherApps])
+        Thread.sleep(forTimeInterval: delay * 0.3)
+
+        guard let current = NSWorkspace.shared.frontmostApplication,
+              let wa = app.process else {
+            traceLog("front-check: missing current or wa process")
             return false
         }
 
-        // Use `open -a` only when WhatsApp is not already frontmost.
-        let current = NSWorkspace.shared.frontmostApplication
-        let alreadyFront = (current?.processIdentifier == wa.processIdentifier)
-        if !alreadyFront {
-            launchWhatsAppViaOpen()
-            Thread.sleep(forTimeInterval: delay * 0.25)
-        }
-
-        // Keep activate as fallback
-        wa.activate(options: [.activateIgnoringOtherApps])
-        Thread.sleep(forTimeInterval: delay * 0.3)
-
-        let now = NSWorkspace.shared.frontmostApplication
-        let ok = (now?.processIdentifier == wa.processIdentifier)
-        traceLog("front-check: current=\(now?.localizedName ?? "?") ok=\(ok)")
+        let ok = current.processIdentifier == wa.processIdentifier
+        traceLog("front-check: current=\(current.localizedName ?? "?") ok=\(ok)")
         return ok
     }
 
@@ -286,29 +276,6 @@ struct SendCommand: ParsableCommand {
         let value = element.stringValue ?? ""
         let valueShort = value.count > 80 ? String(value.prefix(80)) + "…" : value
         print("[trace] \(label) role=\(role) title=\(title) desc=\(desc) value=\(valueShort)")
-    }
-
-    func isSearchFieldFocused(_ app: WhatsAppApp) -> Bool {
-        guard let f = app.focusedElement() else { return false }
-        let role = f.role ?? ""
-        let desc = (f.description ?? "").lowercased()
-        let title = (f.title ?? "").lowercased()
-
-        // Direct search textfield
-        if role == "AXTextField" {
-            if desc.contains("이름 또는 번호 검색") || desc.contains("search name or number") { return true }
-            if title.contains("search") { return true }
-            return true
-        }
-
-        // WhatsApp sometimes reports AXGroup even when search overlay is active.
-        if role == "AXGroup" {
-            if app.containsStaticText("이름 또는 번호 검색") || app.containsStaticText("Search name or number") {
-                return true
-            }
-        }
-
-        return false
     }
 
     func recipientLooksEntered(_ app: WhatsAppApp, recipient: String) -> Bool {
