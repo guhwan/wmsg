@@ -84,8 +84,10 @@ struct SendCommand: ParsableCommand {
             
             print("⏎ Opening chat...")
             var openedChat = false
-            for attempt in 1...2 {
+            for attempt in 1...3 {
                 sendKey(keyCode: 36, modifiers: []) // Enter
+                Thread.sleep(forTimeInterval: delay)
+                sendKey(keyCode: 36, modifiers: []) // Enter again (IME/selection confirm)
                 Thread.sleep(forTimeInterval: delay * 2)
                 
                 if let focused = app.focusedElement(),
@@ -105,14 +107,26 @@ struct SendCommand: ParsableCommand {
                 return
             }
             
-            // Focus message input if possible
+            // Message input must be found; otherwise abort to avoid typing into search
             print("⌨️ Typing message...")
-            if let input = app.findMessageInput() {
-                ax.focusWithVerification(input, label: "message input")
-                if !ax.setTextWithVerification(message, on: input, label: "message") {
-                    typeString(message)
-                }
-            } else {
+            guard let input = app.findMessageInput() else {
+                print("❌ Message input not found after chat open. Aborting to prevent wrong input target.")
+                print("   Tip: verify contact name exactly as shown in WhatsApp and try --delay 2 or 3")
+                return
+            }
+            
+            // Extra safety: if focused field still contains recipient, we're likely still in search
+            if let focused = app.focusedElement(),
+               let v = focused.stringValue,
+               !v.isEmpty,
+               v.contains(recipient) {
+                print("❌ Still in search context; aborting before typing message.")
+                return
+            }
+            
+            ax.focusWithVerification(input, label: "message input")
+            if !ax.setTextWithVerification(message, on: input, label: "message") {
+                print("⚠️ AX set failed; fallback typing into message input")
                 typeString(message)
             }
             Thread.sleep(forTimeInterval: delay)
