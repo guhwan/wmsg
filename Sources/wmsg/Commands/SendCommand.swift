@@ -71,14 +71,16 @@ struct SendCommand: ParsableCommand {
             print("🔍 Typing recipient name: \(recipient)")
             if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 5) {
                 traceElement(focused, label: "focused-after-cmdN")
-                ax.focusWithVerification(focused, label: "search field")
-                if !ax.setTextWithVerification(recipient, on: focused, label: "recipient") {
-                    traceLog("AX set recipient failed; fallback typing")
+                _ = ax.focusWithVerification(focused, label: "search field")
+                if !pasteString(recipient) {
+                    traceLog("paste recipient failed; fallback typing")
                     typeString(recipient)
                 }
             } else {
                 traceLog("No focused element after Cmd+N; fallback typing")
-                typeString(recipient)
+                if !pasteString(recipient) {
+                    typeString(recipient)
+                }
             }
             Thread.sleep(forTimeInterval: delay * 2)
             traceFocused(app)
@@ -115,34 +117,22 @@ struct SendCommand: ParsableCommand {
                 return
             }
             
-            // Message input must be found; otherwise abort to avoid typing into search
+            // Close potential search overlay and type message via paste
+            sendKey(keyCode: 53, modifiers: []) // Esc
+            Thread.sleep(forTimeInterval: delay * 0.5)
+
             print("⌨️ Typing message...")
-            guard let input = app.findMessageInput() else {
-                traceLog("findMessageInput returned nil")
+            if let input = app.findMessageInput() {
+                traceElement(input, label: "message-input")
+                _ = ax.focusWithVerification(input, label: "message input")
+            } else {
+                traceLog("findMessageInput returned nil; fallback to current focus")
                 traceFocused(app)
-                print("❌ Message input not found after chat open. Aborting to prevent wrong input target.")
-                print("   Tip: verify contact name exactly as shown in WhatsApp and try --delay 2 or 3")
-                return
-            }
-            traceElement(input, label: "message-input")
-            
-            // Extra safety: if focused field still contains recipient, we're likely still in search
-            if let focused = app.focusedElement(),
-               let v = focused.stringValue,
-               !v.isEmpty,
-               v.contains(recipient) {
-                print("❌ Still in search context; aborting before typing message.")
-                return
-            }
-            
-            guard ax.focusWithVerification(input, label: "message input") else {
-                print("❌ Could not focus message input. Aborting.")
-                return
             }
 
-            guard ax.setTextWithVerification(message, on: input, label: "message") else {
-                print("❌ AX set message failed. Aborting to avoid typing into wrong field.")
-                return
+            if !pasteString(message) {
+                traceLog("paste message failed; fallback typing")
+                typeString(message)
             }
             Thread.sleep(forTimeInterval: delay)
             
@@ -231,6 +221,22 @@ struct SendCommand: ParsableCommand {
         }
     }
     
+    func pasteString(_ text: String) -> Bool {
+        let pb = NSPasteboard.general
+        let previous = pb.string(forType: .string)
+        pb.clearContents()
+        guard pb.setString(text, forType: .string) else { return false }
+        sendKey(keyCode: 9, modifiers: .command) // Cmd+V
+        Thread.sleep(forTimeInterval: 0.12)
+
+        // restore clipboard best-effort
+        pb.clearContents()
+        if let previous {
+            _ = pb.setString(previous, forType: .string)
+        }
+        return true
+    }
+
     // Helper function to type a string
     func typeString(_ text: String) {
         for char in text {
