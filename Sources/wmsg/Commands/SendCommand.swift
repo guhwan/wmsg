@@ -77,15 +77,33 @@ struct SendCommand: ParsableCommand {
             }
             Thread.sleep(forTimeInterval: delay * 2)
             
-            // Press Down arrow to select first result
+            // Select first result + open chat (with retry)
             print("⬇️ Selecting first result...")
             sendKey(keyCode: 125, modifiers: []) // Down arrow
             Thread.sleep(forTimeInterval: delay)
             
-            // Press Enter to open chat
             print("⏎ Opening chat...")
-            sendKey(keyCode: 36, modifiers: []) // Enter
-            Thread.sleep(forTimeInterval: delay * 2)
+            var openedChat = false
+            for attempt in 1...2 {
+                sendKey(keyCode: 36, modifiers: []) // Enter
+                Thread.sleep(forTimeInterval: delay * 2)
+                
+                if let focused = app.focusedElement(),
+                   let value = focused.stringValue,
+                   !value.isEmpty,
+                   value.contains(recipient) {
+                    print("⚠️ Still focused on search field (attempt \(attempt))")
+                    continue
+                }
+                openedChat = true
+                break
+            }
+            
+            if !openedChat {
+                print("❌ Chat open failed: still in search field. (recipient=\(recipient))")
+                print("   Tip: try a shorter name or exact WhatsApp contact name.")
+                return
+            }
             
             // Focus message input if possible
             print("⌨️ Typing message...")
