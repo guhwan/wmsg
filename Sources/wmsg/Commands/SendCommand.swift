@@ -170,10 +170,27 @@ struct SendCommand: ParsableCommand {
                     traceLog("findMessageInput returned nil; fallback to current focus")
                     traceFocused(app)
                 }
+
+                // clear composer and paste requested message
+                sendKey(keyCode: 0, modifiers: .command) // Cmd+A
+                Thread.sleep(forTimeInterval: 0.08)
                 let ok = pasteString(message)
-                if !ok { typeString(message) }
+                if !ok {
+                    typeString(message)
+                }
                 Thread.sleep(forTimeInterval: delay)
-                return true
+
+                // Verify composer contains the intended message before send stage
+                let looks = messageLooksEntered(app, message: message)
+                traceLog("message-verify=\(looks)")
+                if !looks {
+                    traceLog("message verify failed; fallback typing exact message")
+                    sendKey(keyCode: 0, modifiers: .command) // Cmd+A
+                    Thread.sleep(forTimeInterval: 0.08)
+                    typeString(message)
+                    Thread.sleep(forTimeInterval: delay * 0.5)
+                }
+                return messageLooksEntered(app, message: message)
             }
             guard messageTyped else { return }
 
@@ -292,6 +309,13 @@ struct SendCommand: ParsableCommand {
             if v.lowercased().contains(recipient.lowercased()) { return true }
         }
         return app.containsStaticText(recipient)
+    }
+
+    func messageLooksEntered(_ app: WhatsAppApp, message: String) -> Bool {
+        guard let f = app.focusedElement(), let v = f.stringValue else { return false }
+        let normV = v.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normM = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !normV.isEmpty && normV == normM
     }
 
     func systemKeystroke(_ text: String) -> Bool {
