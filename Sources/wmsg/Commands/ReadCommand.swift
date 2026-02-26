@@ -103,6 +103,7 @@ struct ReadCommand: ParsableCommand {
             "메시지 작성",
             "Type a message",
             "WhatsApp",
+            "개인적인 메시지는 종단간 암호화",
         ]
 
         let filtered = texts.compactMap { el -> String? in
@@ -111,21 +112,20 @@ struct ReadCommand: ParsableCommand {
             if ignore.contains(where: { raw.localizedCaseInsensitiveContains($0) }) { return nil }
             if raw.count <= 1 { return nil }
 
-            // Prefer parsing WhatsApp message pattern: "내 메시지, <msg>, <time>, ..."
+            // Only keep actual message blobs (drop headers/other chats)
             if raw.contains("내 메시지") {
-                // split by comma and take message body at index 1
-                let parts = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                if parts.count >= 2 {
-                    let msg = String(parts[1])
-                    if !msg.isEmpty { return msg }
-                }
+                return extractMessageBody(raw, prefix: "내 메시지")
+            }
+            if raw.contains("메시지") {
+                // received messages often include "메시지, ... 님께 받았습니다"
+                return extractMessageBody(raw, prefix: "메시지")
             }
 
-            // Generic fallback
+            // Drop noise
             if raw.contains("struct SendCommand") || raw.contains("swift run wmsg") {
                 return nil
             }
-            return raw
+            return nil
         }
 
         guard filtered.count >= 3 else { return false }
@@ -137,6 +137,14 @@ struct ReadCommand: ParsableCommand {
             print("  [\(idx + 1)] \(truncated)")
         }
         return true
+    }
+
+    func extractMessageBody(_ raw: String, prefix: String) -> String? {
+        let parts = raw.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count >= 2 else { return nil }
+        let body = String(parts[1])
+        return body.isEmpty ? nil : body
     }
 
     // Helpers
