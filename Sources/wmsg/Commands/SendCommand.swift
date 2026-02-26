@@ -260,7 +260,12 @@ struct SendCommand: ParsableCommand {
     func sendKey(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) {
         let source = CGEventSource(stateID: .hidSystemState)
         let key = CGKeyCode(keyCode)
-        
+
+        // clear any potentially stuck modifiers before non-modified keys
+        if modifiers.isEmpty {
+            clearModifierKeys(source: source)
+        }
+
         if modifiers.isEmpty {
             // Simple key press
             let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
@@ -279,12 +284,23 @@ struct SendCommand: ParsableCommand {
             if modifiers.contains(.option) {
                 flags.insert(.maskAlternate)
             }
-            
+
             let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
             let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
             down?.flags = flags
             up?.flags = flags
             down?.post(tap: .cghidEventTap)
+            up?.post(tap: .cghidEventTap)
+
+            // release modifiers explicitly to avoid accidental Cmd+Tab style events
+            clearModifierKeys(source: source)
+        }
+    }
+
+    func clearModifierKeys(source: CGEventSource?) {
+        // left command, shift, option, control key-up events
+        [55, 56, 58, 59].forEach { code in
+            let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
             up?.post(tap: .cghidEventTap)
         }
     }
