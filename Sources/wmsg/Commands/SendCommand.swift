@@ -82,13 +82,14 @@ struct SendCommand: ParsableCommand {
             let recipientTyped = runStage("type-recipient", retries: maxRetries) {
                 print("🔍 Typing recipient name: \(recipient)")
 
-                // Avoid Tab entirely (can intermittently become Cmd+Tab in some environments).
-                // Re-focus search using Cmd+F inside WhatsApp.
-                sendKey(keyCode: 3, modifiers: .command) // Cmd+F
-                Thread.sleep(forTimeInterval: delay * 0.8)
+                // As requested: after Cmd+N, press Tab twice to activate search field
+                sendKey(keyCode: 48, modifiers: []) // Tab
+                Thread.sleep(forTimeInterval: delay * 0.35)
+                sendKey(keyCode: 48, modifiers: []) // Tab
+                Thread.sleep(forTimeInterval: delay * 0.5)
 
                 if let focused = app.focusedElement() {
-                    traceElement(focused, label: "focused-after-cmdF")
+                    traceElement(focused, label: "focused-after-tabx2")
                     _ = ax.focusWithVerification(focused, label: "search field")
                 }
 
@@ -116,11 +117,13 @@ struct SendCommand: ParsableCommand {
             guard recipientTyped else { return }
 
             let chatOpened = runStage("open-chat", retries: maxRetries) {
-                print("⏎ Opening chat (Enter/KeypadEnter only)...")
+                print("⏎↹⏎ Opening chat (Enter → Tab → Enter)...")
 
-                sendKey(keyCode: 36, modifiers: []) // Return
-                Thread.sleep(forTimeInterval: delay * 1.0)
-                sendKey(keyCode: 76, modifiers: []) // Keypad Enter
+                sendKey(keyCode: 36, modifiers: []) // Enter
+                Thread.sleep(forTimeInterval: delay * 1.2)
+                sendKey(keyCode: 48, modifiers: []) // Tab (NOT Cmd+Tab)
+                Thread.sleep(forTimeInterval: delay * 1.2)
+                sendKey(keyCode: 36, modifiers: []) // Enter
 
                 // settle time for WhatsApp UI transition
                 Thread.sleep(forTimeInterval: delay * 2.5)
