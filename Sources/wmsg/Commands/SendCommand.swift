@@ -56,6 +56,15 @@ struct SendCommand: ParsableCommand {
         let ax = AXActionRunner(traceEnabled: trace)
         
         do {
+            let pb = NSPasteboard.general
+            let clipboardBackup = pb.string(forType: .string)
+            defer {
+                pb.clearContents()
+                if let clipboardBackup {
+                    _ = pb.setString(clipboardBackup, forType: .string)
+                }
+            }
+
             let app = try WhatsAppApp()
 
             let activated = runStage("activate-whatsapp", retries: maxRetries) {
@@ -356,17 +365,11 @@ struct SendCommand: ParsableCommand {
     
     func pasteString(_ text: String) -> Bool {
         let pb = NSPasteboard.general
-        let previous = pb.string(forType: .string)
         pb.clearContents()
         guard pb.setString(text, forType: .string) else { return false }
         sendKey(keyCode: 9, modifiers: .command) // Cmd+V
-        Thread.sleep(forTimeInterval: 0.12)
-
-        // restore clipboard best-effort
-        pb.clearContents()
-        if let previous {
-            _ = pb.setString(previous, forType: .string)
-        }
+        // Give target app enough time to consume clipboard before any later restore.
+        Thread.sleep(forTimeInterval: 0.35)
         return true
     }
 
