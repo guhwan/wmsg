@@ -148,8 +148,7 @@ struct SendCommand: ParsableCommand {
             }
 
             let messageTyped = runStage("type-message", retries: maxRetries) {
-                sendKey(keyCode: 53, modifiers: []) // Esc
-                Thread.sleep(forTimeInterval: delay * 0.5)
+                // Do NOT send Esc here; on WhatsApp it can close overlay/chat depending on state.
                 print("⌨️ Typing message...")
                 if let input = app.findMessageInput() {
                     traceElement(input, label: "message-input")
