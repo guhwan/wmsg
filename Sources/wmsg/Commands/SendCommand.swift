@@ -214,22 +214,26 @@ struct SendCommand: ParsableCommand {
     }
 
     func ensureWhatsAppFront(_ app: WhatsAppApp) -> Bool {
-        // Prefer launching/bringing forward via `open -a WhatsApp.app`
-        launchWhatsAppViaOpen()
-        Thread.sleep(forTimeInterval: delay * 0.25)
-
-        // Keep activate as secondary fallback
-        app.process?.activate(options: [.activateIgnoringOtherApps])
-        Thread.sleep(forTimeInterval: delay * 0.3)
-
-        guard let current = NSWorkspace.shared.frontmostApplication,
-              let wa = app.process else {
-            traceLog("front-check: missing current or wa process")
+        guard let wa = app.process else {
+            traceLog("front-check: missing wa process")
             return false
         }
 
-        let ok = current.processIdentifier == wa.processIdentifier
-        traceLog("front-check: current=\(current.localizedName ?? "?") ok=\(ok)")
+        // Use `open -a` only when WhatsApp is not already frontmost.
+        let current = NSWorkspace.shared.frontmostApplication
+        let alreadyFront = (current?.processIdentifier == wa.processIdentifier)
+        if !alreadyFront {
+            launchWhatsAppViaOpen()
+            Thread.sleep(forTimeInterval: delay * 0.25)
+        }
+
+        // Keep activate as fallback
+        wa.activate(options: [.activateIgnoringOtherApps])
+        Thread.sleep(forTimeInterval: delay * 0.3)
+
+        let now = NSWorkspace.shared.frontmostApplication
+        let ok = (now?.processIdentifier == wa.processIdentifier)
+        traceLog("front-check: current=\(now?.localizedName ?? "?") ok=\(ok)")
         return ok
     }
 
@@ -282,16 +286,25 @@ struct SendCommand: ParsableCommand {
 
     func isSearchFieldFocused(_ app: WhatsAppApp) -> Bool {
         guard let f = app.focusedElement() else { return false }
-        guard f.role == "AXTextField" else { return false }
+        let role = f.role ?? ""
         let desc = (f.description ?? "").lowercased()
         let title = (f.title ?? "").lowercased()
-        // ko/en placeholders observed in WhatsApp
-        if desc.contains("이름 또는 번호 검색") || desc.contains("search name or number") {
+
+        // Direct search textfield
+        if role == "AXTextField" {
+            if desc.contains("이름 또는 번호 검색") || desc.contains("search name or number") { return true }
+            if title.contains("search") { return true }
             return true
         }
-        if title.contains("search") { return true }
-        // fallback: textfield focus right after cmd+n is usually search
-        return true
+
+        // WhatsApp sometimes reports AXGroup even when search overlay is active.
+        if role == "AXGroup" {
+            if app.containsStaticText("이름 또는 번호 검색") || app.containsStaticText("Search name or number") {
+                return true
+            }
+        }
+
+        return false
     }
 
     func recipientLooksEntered(_ app: WhatsAppApp, recipient: String) -> Bool {
