@@ -102,11 +102,22 @@ struct ReadCommand: ParsableCommand {
         ]
 
         let filtered = texts.compactMap { el -> String? in
-            let raw = (el.stringValue ?? el.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let raw = (el.description ?? el.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !raw.isEmpty else { return nil }
             if ignore.contains(where: { raw.localizedCaseInsensitiveContains($0) }) { return nil }
             if raw.count <= 1 { return nil }
-            // Drop obvious code dumps or command output noise
+
+            // Prefer parsing WhatsApp message pattern: "내 메시지, <msg>, <time>, ..."
+            if raw.contains("내 메시지") {
+                // split by comma and take message body at index 1
+                let parts = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if parts.count >= 2 {
+                    let msg = String(parts[1])
+                    if !msg.isEmpty { return msg }
+                }
+            }
+
+            // Generic fallback
             if raw.contains("struct SendCommand") || raw.contains("swift run wmsg") {
                 return nil
             }
