@@ -36,6 +36,9 @@ struct SendCommand: ParsableCommand {
 
     @Option(name: .long, help: "Max retries per stage")
     var maxRetries: Int = 5
+
+    @Option(name: .long, help: "Extra delay around Tab in open-chat step")
+    var tabDelay: Double = 1.6
     
     func run() throws {
         print("📤 Send Command")
@@ -120,13 +123,18 @@ struct SendCommand: ParsableCommand {
                 print("⏎↹⏎ Opening chat (Enter → Tab → Enter)...")
 
                 sendKey(keyCode: 36, modifiers: []) // Enter
-                Thread.sleep(forTimeInterval: delay * 1.2)
+                Thread.sleep(forTimeInterval: delay * 1.1)
+
+                // Fine-tuned Tab timing (user-observed sensitive step)
+                traceLog("open-chat tabDelay=\(tabDelay)")
+                Thread.sleep(forTimeInterval: tabDelay * 0.5)
                 sendKey(keyCode: 48, modifiers: []) // Tab (NOT Cmd+Tab)
-                Thread.sleep(forTimeInterval: delay * 1.2)
+                Thread.sleep(forTimeInterval: tabDelay)
+
                 sendKey(keyCode: 36, modifiers: []) // Enter
 
                 // settle time for WhatsApp UI transition
-                Thread.sleep(forTimeInterval: delay * 2.5)
+                Thread.sleep(forTimeInterval: delay * 2.8)
 
                 traceFocused(app)
                 if let focused = app.focusedElement(),
