@@ -89,20 +89,22 @@ struct SendCommand: ParsableCommand {
                 sendKey(keyCode: 0, modifiers: .command) // Cmd+A
                 Thread.sleep(forTimeInterval: 0.1)
 
-                var entered = pasteString(recipient)
-                if !entered {
+                let pasteOk = pasteString(recipient)
+                if !pasteOk {
                     typeString(recipient)
                 }
                 Thread.sleep(forTimeInterval: delay)
 
-                if !recipientLooksEntered(app, recipient: recipient) {
+                var looksEntered = recipientLooksEntered(app, recipient: recipient)
+                if !looksEntered {
                     traceLog("recipient not detected after paste/type; trying osascript keystroke")
-                    entered = systemKeystroke(recipient)
+                    _ = systemKeystroke(recipient)
                     Thread.sleep(forTimeInterval: delay)
+                    looksEntered = recipientLooksEntered(app, recipient: recipient)
                 }
 
                 traceFocused(app)
-                return recipientLooksEntered(app, recipient: recipient) || entered
+                return looksEntered
             }
             guard recipientTyped else { return }
 
