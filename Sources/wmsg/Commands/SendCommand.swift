@@ -28,6 +28,9 @@ struct SendCommand: ParsableCommand {
     @Flag(name: .long, help: "Just show what would be done without doing it")
     var dryRun: Bool = false
     
+    @Option(name: .short, help: "Delay between actions in seconds")
+    var delay: Double = 1.0
+    
     func run() throws {
         print("📤 Send Command")
         print("  To: \(recipient)")
@@ -51,45 +54,68 @@ struct SendCommand: ParsableCommand {
             let app = try WhatsAppApp()
             
             // Activate WhatsApp
-            app.process?.activate(options: [])
-            Thread.sleep(forTimeInterval: 0.3)
+            app.process?.activate(options: [.activateIgnoringOtherApps])
+            Thread.sleep(forTimeInterval: delay)
             
-            // Method 1: Try using Cmd+N to open new chat
+            // Open new chat with Cmd+N
             print("🔨 Opening new chat (Cmd+N)...")
             sendKey(keyCode: 45, modifiers: .command) // Cmd+N
-            Thread.sleep(forTimeInterval: 0.5)
+            Thread.sleep(forTimeInterval: delay * 2)
             
-            // Now we should have a search field focused
-            // Type the recipient name
+            // Wait for search field focus
             print("🔍 Typing recipient name: \(recipient)")
-            typeString(recipient)
-            Thread.sleep(forTimeInterval: 0.5)
+            if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 5) {
+                ax.focusWithVerification(focused, label: "search field")
+                if !ax.setTextWithVerification(recipient, on: focused, label: "recipient") {
+                    typeString(recipient)
+                }
+            } else {
+                typeString(recipient)
+            }
+            Thread.sleep(forTimeInterval: delay * 2)
             
             // Press Down arrow to select first result
             print("⬇️ Selecting first result...")
             sendKey(keyCode: 125, modifiers: []) // Down arrow
-            Thread.sleep(forTimeInterval: 0.3)
+            Thread.sleep(forTimeInterval: delay)
             
             // Press Enter to open chat
             print("⏎ Opening chat...")
             sendKey(keyCode: 36, modifiers: []) // Enter
-            Thread.sleep(forTimeInterval: 0.5)
+            Thread.sleep(forTimeInterval: delay * 2)
             
-            // Now type the message
+            // Focus message input if possible
             print("⌨️ Typing message...")
-            typeString(message)
-            Thread.sleep(forTimeInterval: 0.3)
+            if let input = app.findMessageInput() {
+                ax.focusWithVerification(input, label: "message input")
+                if !ax.setTextWithVerification(message, on: input, label: "message") {
+                    typeString(message)
+                }
+            } else {
+                typeString(message)
+            }
+            Thread.sleep(forTimeInterval: delay)
             
             // Press Enter to send
             print("📤 Sending message...")
             sendKey(keyCode: 36, modifiers: []) // Enter
-            Thread.sleep(forTimeInterval: 0.3)
+            Thread.sleep(forTimeInterval: delay)
             
             print("✅ Message sent!")
             
         } catch {
             print("❌ Error: \(error)")
         }
+    }
+    
+    // Wait for focused element
+    func waitForFocusedElement(app: WhatsAppApp, ax: AXActionRunner, timeout: TimeInterval) -> UIElement? {
+        var focused: UIElement?
+        _ = ax.waitUntil(label: "focused element", timeout: timeout) {
+            focused = app.focusedElement()
+            return focused != nil
+        }
+        return focused
     }
     
     // Helper function to send keyboard shortcut
@@ -136,7 +162,7 @@ struct SendCommand: ParsableCommand {
                 up?.keyboardSetUnicodeString(stringLength: 1, unicodeString: [UniChar(unicode)])
                 down?.post(tap: .cghidEventTap)
                 up?.post(tap: .cghidEventTap)
-                Thread.sleep(forTimeInterval: 0.01)
+                Thread.sleep(forTimeInterval: 0.02)
             }
         }
     }

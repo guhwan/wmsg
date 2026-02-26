@@ -40,6 +40,11 @@ swift run wmsg send "Mom" "Hello from CLI!"
 swift run wmsg send "나" "테스트 메시지"
 ```
 
+**If actions are too fast, increase delay:**
+```bash
+swift run wmsg send "Mom" "Hello" --delay 2
+```
+
 ### Check Status
 
 ```bash

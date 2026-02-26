@@ -4,6 +4,7 @@ import AppKit
 
 // MARK: - WhatsApp App
 class WhatsAppApp {
+    private let appElement: UIElement
     var mainWindow: UIElement?
     var process: NSRunningApplication?
     
@@ -15,24 +16,34 @@ class WhatsAppApp {
         }
         self.process = whatsapp
         
-        // Get main window
-        let appElement = AXUIElementCreateApplication(whatsapp.processIdentifier)
-        self.mainWindow = UIElement(appElement)
+        // Application AX element
+        self.appElement = UIElement(AXUIElementCreateApplication(whatsapp.processIdentifier))
+        self.mainWindow = appElement.findChild(role: "AXWindow")
     }
     
     func ensureWindow(timeout: TimeInterval = 2.0) -> UIElement? {
-        guard let window = mainWindow else { return nil }
-        
-        // Verify window is ready
-        if window.children.count > 0 {
+        if let window = mainWindow, window.children.count > 0 {
+            return window
+        }
+        // Try to refresh window
+        let window = appElement.findChild(role: "AXWindow")
+        if let window, window.children.count > 0 {
+            self.mainWindow = window
             return window
         }
         return nil
     }
     
+    func focusedElement() -> UIElement? {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(appElement.element, kAXFocusedUIElementAttribute as CFString, &value)
+        guard let value else { return nil }
+        return UIElement(value as! AXUIElement)
+    }
+    
     // Find ALL elements recursively (debug helper)
     func findAllElements() -> [(role: String, description: String?)] {
-        guard let window = mainWindow else { return [] }
+        guard let window = ensureWindow() else { return [] }
         
         var results: [(String, String?)] = []
         
@@ -51,85 +62,65 @@ class WhatsAppApp {
     
     // Find chat list (left panel) - look for buttons (chat items)
     func findChatList() -> UIElement? {
-        guard let window = mainWindow else { return nil }
+        guard let window = ensureWindow() else { return nil }
         
         // Chat list is typically buttons on the left side
-        // Based on inspection, there are multiple buttons
         return window.findChild(role: "AXGroup")
     }
     
     // Find search field - look for text field in the chat list area
     func findSearchField() -> UIElement? {
-        guard let window = mainWindow else { return nil }
+        guard let window = ensureWindow() else { return nil }
         
-        // Search for text field anywhere in the window
         return window.findChild(role: "AXTextField")
     }
     
     // Find message input text area (right panel)
     func findMessageInput() -> UIElement? {
-        guard let window = mainWindow else { return nil }
+        guard let window = ensureWindow() else { return nil }
         
-        // Message input is a text area in the chat content area
-        // Look for any AXTextArea
         if let textArea = window.findChild(role: "AXTextArea") {
             return textArea
         }
-        
-        // Fallback: try AXTextField (some apps use text field for input)
         return window.findChild(role: "AXTextField")
     }
     
     // Find send button - look for button near text input
     func findSendButton() -> UIElement? {
-        guard let window = mainWindow else { return nil }
+        guard let window = ensureWindow() else { return nil }
         
-        // Send button is typically an AXButton
-        // Could be in the toolbar or near message input
         let buttons = window.findChildren(role: "AXButton")
-        
-        // First button might be send or attachment
         for button in buttons {
             let desc = button.description?.lowercased() ?? ""
             let title = button.title?.lowercased() ?? ""
-            if desc.contains("send") || title.contains("send") || 
+            if desc.contains("send") || title.contains("send") ||
                desc.contains("보내기") || desc.contains("attachment") {
                 return button
             }
         }
-        
-        // Fallback: return first button
         return buttons.first
     }
     
     // Find chat by name - search through buttons/list items
     func findChat(named name: String) -> UIElement? {
-        guard let window = mainWindow else { return nil }
+        guard let window = ensureWindow() else { return nil }
         
-        // Look for buttons that might represent chat items
         let buttons = window.findChildren(role: "AXButton")
-        
         for button in buttons {
-            // Check button title or description for chat name
             let title = button.title?.lowercased() ?? ""
             let desc = button.description?.lowercased() ?? ""
-            
             if title.contains(name.lowercased()) || desc.contains(name.lowercased()) {
                 return button
             }
         }
         
-        // Also check static text for chat names
         let staticTexts = window.findChildren(role: "AXStaticText")
         for text in staticTexts {
             let value = text.stringValue?.lowercased() ?? ""
             if value.contains(name.lowercased()) && value.count < 50 {
-                // This might be a chat name
-                // Find parent button
                 return text
             }
         }
-        
         return nil
     }
 }
