@@ -94,8 +94,13 @@ struct SendCommand: ParsableCommand {
                 print("🔍 Typing recipient name: \(recipient)")
 
                 // As requested: after Cmd+N, press Tab twice to activate search field
+                // Hard block for accidental Cmd+Tab: clear modifiers + extra settle
+                clearModifierKeys(source: nil)
+                Thread.sleep(forTimeInterval: delay * 0.2)
                 sendKey(keyCode: 48, modifiers: []) // Tab
                 Thread.sleep(forTimeInterval: delay * 0.35)
+                clearModifierKeys(source: nil)
+                Thread.sleep(forTimeInterval: delay * 0.2)
                 sendKey(keyCode: 48, modifiers: []) // Tab
                 Thread.sleep(forTimeInterval: delay * 0.5)
 
@@ -385,6 +390,8 @@ struct SendCommand: ParsableCommand {
             let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
             up?.post(tap: .cghidEventTap)
         }
+        // short settle to ensure modifiers are released before next key
+        Thread.sleep(forTimeInterval: 0.05)
     }
     
     func pasteString(_ text: String) -> Bool {
