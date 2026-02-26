@@ -120,12 +120,13 @@ struct SendCommand: ParsableCommand {
                 print("⏎↹⏎ Opening chat (Enter → Tab → Enter)...")
 
                 sendKey(keyCode: 36, modifiers: []) // Enter
-                Thread.sleep(forTimeInterval: delay * 0.6)
-                sendKey(keyCode: 48, modifiers: []) // Tab
-                Thread.sleep(forTimeInterval: delay * 0.6)
+                Thread.sleep(forTimeInterval: delay * 1.2)
+                sendKey(keyCode: 48, modifiers: []) // Tab (NOT Cmd+Tab)
+                Thread.sleep(forTimeInterval: delay * 1.2)
                 sendKey(keyCode: 36, modifiers: []) // Enter
 
-                Thread.sleep(forTimeInterval: delay * 2)
+                // settle time for WhatsApp UI transition
+                Thread.sleep(forTimeInterval: delay * 2.5)
 
                 traceFocused(app)
                 if let focused = app.focusedElement(),
