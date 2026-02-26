@@ -151,6 +151,14 @@ struct ReadCommand: ParsableCommand {
         return body.isEmpty ? nil : body
     }
 
+    func firstRegexMatch(in text: String, pattern: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = re.firstMatch(in: text, options: [], range: range) else { return nil }
+        guard let r = Range(match.range, in: text) else { return nil }
+        return String(text[r])
+    }
+
     func parseMessage(_ raw: String) -> [String: String]? {
         // Examples:
         // "내 메시지, 하이, 오전1:05, ‎‎나님께 보냈습니다."
@@ -165,11 +173,20 @@ struct ReadCommand: ParsableCommand {
 
         let parts = body.split(separator: ",", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard parts.count >= 3 else { return nil }
+        guard parts.count >= 2 else { return nil }
 
         let prefix = String(parts.first ?? "")
-        let time = String(parts.last ?? "")
-        let message = parts.dropFirst().dropLast().joined(separator: ", ")
+
+        // Detect time using regex (Korean WhatsApp format)
+        let timePattern = #"(\d{4}년\d{1,2}월\d{1,2}일)?(오전|오후)\d{1,2}:\d{2}"#
+        let time = firstRegexMatch(in: body, pattern: timePattern) ?? ""
+
+        // Build message by removing prefix and time substring
+        var message = parts.dropFirst().joined(separator: ", ")
+        if !time.isEmpty {
+            message = message.replacingOccurrences(of: time, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if message.hasSuffix(",") { message.removeLast() }
+        }
 
         var sender = ""
         if prefix.contains("내 메시지") {
