@@ -130,11 +130,17 @@ struct ReadCommand: ParsableCommand {
 
         guard filtered.count >= 3 else { return false }
 
-        print("📨 Messages:")
-        print("")
-        for (idx, msg) in filtered.suffix(limit).enumerated() {
-            let truncated = msg.count > 160 ? String(msg.prefix(160)) + "..." : msg
-            print("  [\(idx + 1)] \(truncated)")
+        let jsonItems = filtered.suffix(limit).compactMap { raw -> [String: String]? in
+            return parseMessage(raw)
+        }
+
+        guard !jsonItems.isEmpty else { return false }
+
+        if let data = try? JSONSerialization.data(withJSONObject: jsonItems, options: [.prettyPrinted]),
+           let out = String(data: data, encoding: .utf8) {
+            print(out)
+        } else {
+            print("⚠️ Failed to encode JSON")
         }
         return true
     }
@@ -145,6 +151,41 @@ struct ReadCommand: ParsableCommand {
         guard parts.count >= 2 else { return nil }
         let body = String(parts[1])
         return body.isEmpty ? nil : body
+    }
+
+    func parseMessage(_ raw: String) -> [String: String]? {
+        // Format examples:
+        // "내 메시지, 하이, 오전1:05, ‎‎나님께 보냈습니다."
+        // "메시지, Yes, 2025년11월29일오후3:51, ‎La Casa님께 받았습니다"
+        let parts = raw.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count >= 3 else { return nil }
+
+        let prefix = String(parts[0])
+        let message = String(parts[1])
+        let time = String(parts[2])
+
+        var sender = ""
+        if prefix.contains("내 메시지") {
+            sender = "나"
+        } else {
+            // try to extract sender from tail "...님께 받았습니다"
+            if let range = raw.range(of: "님께") {
+                let before = String(raw[..<range.lowerBound])
+                // take last token after comma
+                if let lastComma = before.split(separator: ",").last {
+                    sender = lastComma.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
+        }
+
+        if sender.isEmpty { return nil }
+
+        return [
+            "time": time,
+            "sender": sender,
+            "message": message
+        ]
     }
 
     // Helpers
