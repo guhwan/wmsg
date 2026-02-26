@@ -84,11 +84,25 @@ struct SendCommand: ParsableCommand {
                 if let focused = app.focusedElement() {
                     _ = ax.focusWithVerification(focused, label: "search field")
                 }
-                let ok = pasteString(recipient)
-                if !ok { typeString(recipient) }
+
+                // clear field best-effort then paste/type
+                sendKey(keyCode: 0, modifiers: .command) // Cmd+A
+                Thread.sleep(forTimeInterval: 0.1)
+
+                var entered = pasteString(recipient)
+                if !entered {
+                    typeString(recipient)
+                }
                 Thread.sleep(forTimeInterval: delay)
+
+                if !recipientLooksEntered(app, recipient: recipient) {
+                    traceLog("recipient not detected after paste/type; trying osascript keystroke")
+                    entered = systemKeystroke(recipient)
+                    Thread.sleep(forTimeInterval: delay)
+                }
+
                 traceFocused(app)
-                return true
+                return recipientLooksEntered(app, recipient: recipient) || entered
             }
             guard recipientTyped else { return }
 
@@ -203,6 +217,30 @@ struct SendCommand: ParsableCommand {
         let value = element.stringValue ?? ""
         let valueShort = value.count > 80 ? String(value.prefix(80)) + "…" : value
         print("[trace] \(label) role=\(role) title=\(title) desc=\(desc) value=\(valueShort)")
+    }
+
+    func recipientLooksEntered(_ app: WhatsAppApp, recipient: String) -> Bool {
+        if let f = app.focusedElement(), let v = f.stringValue, !v.isEmpty {
+            if v.lowercased().contains(recipient.lowercased()) { return true }
+        }
+        return app.containsStaticText(recipient)
+    }
+
+    func systemKeystroke(_ text: String) -> Bool {
+        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        let script = "tell application \"System Events\" to keystroke \"\(escaped)\""
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script]
+        do {
+            try p.run()
+            p.waitUntilExit()
+            return p.terminationStatus == 0
+        } catch {
+            traceLog("osascript keystroke failed: \(error)")
+            return false
+        }
     }
     
     // Helper function to send keyboard shortcut

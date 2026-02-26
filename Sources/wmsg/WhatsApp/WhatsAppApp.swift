@@ -67,9 +67,9 @@ class WhatsAppApp {
     // Find ALL elements recursively (debug helper)
     func findAllElements() -> [(role: String, description: String?)] {
         guard let window = ensureWindow() else { return [] }
-        
+
         var results: [(String, String?)] = []
-        
+
         func search(_ element: UIElement) {
             if let role = element.role {
                 results.append((role, element.description))
@@ -78,9 +78,16 @@ class WhatsAppApp {
                 search(child)
             }
         }
-        
+
         search(window)
         return results
+    }
+
+    func containsStaticText(_ needle: String) -> Bool {
+        guard let window = ensureWindow() else { return false }
+        let texts = window.findChildren(role: "AXStaticText")
+        let q = needle.lowercased()
+        return texts.contains { ($0.stringValue ?? "").lowercased().contains(q) }
     }
     
     // Find chat list (left panel) - look for buttons (chat items)
