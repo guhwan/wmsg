@@ -28,7 +28,7 @@ struct SendCommand: ParsableCommand {
     @Flag(name: .long, help: "Just show what would be done without doing it")
     var dryRun: Bool = false
     
-    @Option(name: .short, help: "Delay between actions in seconds")
+    @Option(name: [.short, .long], help: "Delay between actions in seconds")
     var delay: Double = 1.0
     
     @Flag(name: .long, help: "Debug mode: do not press Enter to send")

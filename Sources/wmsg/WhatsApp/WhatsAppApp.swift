@@ -22,10 +22,18 @@ class WhatsAppApp {
     }
     
     func ensureWindow(timeout: TimeInterval = 2.0) -> UIElement? {
-        if let window = mainWindow, window.children.count > 0 {
-            return window
+        // Always refresh from focused window first (UI can change after Cmd+N/open-chat)
+        var focusedWindowValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(appElement.element, kAXFocusedWindowAttribute as CFString, &focusedWindowValue)
+        if let focusedWindowValue {
+            let focusedWindow = UIElement(focusedWindowValue as! AXUIElement)
+            if focusedWindow.children.count > 0 {
+                self.mainWindow = focusedWindow
+                return focusedWindow
+            }
         }
-        // Try to refresh window
+
+        // Fallback to any window
         let window = appElement.findChild(role: "AXWindow")
         if let window, window.children.count > 0 {
             self.mainWindow = window
