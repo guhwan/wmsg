@@ -76,13 +76,20 @@ class WhatsAppApp {
     }
     
     // Find message input text area (right panel)
+    // IMPORTANT: do NOT fallback to AXTextField (often search field)
     func findMessageInput() -> UIElement? {
         guard let window = ensureWindow() else { return nil }
-        
-        if let textArea = window.findChild(role: "AXTextArea") {
-            return textArea
+
+        let areas = window.findChildren(role: "AXTextArea")
+        if areas.isEmpty { return nil }
+
+        // Prefer a focused text area first
+        if let focused = focusedElement(), focused.role == "AXTextArea" {
+            return focused
         }
-        return window.findChild(role: "AXTextField")
+
+        // Otherwise return the last textarea (usually composer at bottom)
+        return areas.last
     }
     
     // Find send button - look for button near text input

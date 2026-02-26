@@ -124,10 +124,14 @@ struct SendCommand: ParsableCommand {
                 return
             }
             
-            ax.focusWithVerification(input, label: "message input")
-            if !ax.setTextWithVerification(message, on: input, label: "message") {
-                print("⚠️ AX set failed; fallback typing into message input")
-                typeString(message)
+            guard ax.focusWithVerification(input, label: "message input") else {
+                print("❌ Could not focus message input. Aborting.")
+                return
+            }
+
+            guard ax.setTextWithVerification(message, on: input, label: "message") else {
+                print("❌ AX set message failed. Aborting to avoid typing into wrong field.")
+                return
             }
             Thread.sleep(forTimeInterval: delay)
             
