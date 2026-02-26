@@ -181,12 +181,25 @@ struct ReadCommand: ParsableCommand {
         let timePattern = #"(\d{4}년\d{1,2}월\d{1,2}일)?(오전|오후)\d{1,2}:\d{2}"#
         let time = firstRegexMatch(in: body, pattern: timePattern) ?? ""
 
-        // Build message by removing prefix and time substring
+        // Build message by removing prefix, time, and trailing sender fragments
         var message = parts.dropFirst().joined(separator: ", ")
         if !time.isEmpty {
-            message = message.replacingOccurrences(of: time, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if message.hasSuffix(",") { message.removeLast() }
+            message = message.replacingOccurrences(of: time, with: "")
         }
+        // Remove trailing ", <sender>" if present
+        if let senderRange = message.range(of: "님께") {
+            message = String(message[..<senderRange.lowerBound])
+        }
+        // Also trim common sender alias fragments like ", La Casa"
+        if let lastComma = message.lastIndex(of: ",") {
+            let tail = message[message.index(after: lastComma)...]
+            if tail.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("La Casa") {
+                message = String(message[..<lastComma])
+            }
+        }
+        message = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.hasSuffix(",") { message.removeLast() }
+
 
         var sender = ""
         if prefix.contains("내 메시지") {
