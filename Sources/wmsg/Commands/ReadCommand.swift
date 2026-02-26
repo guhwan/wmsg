@@ -114,18 +114,14 @@ struct ReadCommand: ParsableCommand {
             if ignore.contains(where: { raw.localizedCaseInsensitiveContains($0) }) { return nil }
             if raw.count <= 1 { return nil }
 
-            // Only keep actual message blobs (drop headers/other chats)
-            if raw.contains("내 메시지") {
-                return extractMessageBody(raw, prefix: "내 메시지")
-            }
-            if raw.contains("메시지") {
-                // received messages often include "메시지, ... 님께 받았습니다"
-                return extractMessageBody(raw, prefix: "메시지")
-            }
-
             // Drop noise
             if raw.contains("struct SendCommand") || raw.contains("swift run wmsg") {
                 return nil
+            }
+
+            // Keep only actual message blobs (sent/received markers)
+            if raw.contains("보냈습니다") || raw.contains("받았습니다") {
+                return raw
             }
             return nil
         }
@@ -156,9 +152,11 @@ struct ReadCommand: ParsableCommand {
     }
 
     func parseMessage(_ raw: String) -> [String: String]? {
-        // Format examples:
+        // Examples:
         // "내 메시지, 하이, 오전1:05, ‎‎나님께 보냈습니다."
         // "메시지, Yes, 2025년11월29일오후3:51, ‎La Casa님께 받았습니다"
+        // "메시지, Hi, ... , 2025년..., ‎La Casa님께 받았습니다"
+
         let parts = raw.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard parts.count >= 3 else { return nil }
@@ -171,10 +169,9 @@ struct ReadCommand: ParsableCommand {
         if prefix.contains("내 메시지") {
             sender = "나"
         } else {
-            // try to extract sender from tail "...님께 받았습니다"
+            // try to extract sender from tail "...님께 받았습니다/보냈습니다"
             if let range = raw.range(of: "님께") {
                 let before = String(raw[..<range.lowerBound])
-                // take last token after comma
                 if let lastComma = before.split(separator: ",").last {
                     sender = lastComma.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
