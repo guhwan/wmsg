@@ -44,13 +44,17 @@ struct ReadCommand: ParsableCommand {
 
         print("🔍 Opening chat: \(recipient)")
 
-        // Open new chat (Cmd+N), focus search, type recipient, open chat
+        // Open new chat (Cmd+N), focus search, type recipient, open chat (match SendCommand)
         sendKey(keyCode: 45, modifiers: .command) // Cmd+N
         Thread.sleep(forTimeInterval: delay * 2)
 
-        // Tab twice to ensure search field focus
+        // Tab twice to ensure search field focus (with modifier hard reset)
+        clearModifierKeys(source: nil)
+        Thread.sleep(forTimeInterval: delay * 0.2)
         sendKey(keyCode: 48, modifiers: [])
         Thread.sleep(forTimeInterval: delay * 0.35)
+        clearModifierKeys(source: nil)
+        Thread.sleep(forTimeInterval: delay * 0.2)
         sendKey(keyCode: 48, modifiers: [])
         Thread.sleep(forTimeInterval: delay * 0.5)
 
@@ -60,13 +64,13 @@ struct ReadCommand: ParsableCommand {
         _ = pasteString(recipient)
         Thread.sleep(forTimeInterval: delay)
 
-        // Open chat: Enter → Tab → Enter
+        // Open chat: Enter → Tab → Enter (match SendCommand)
         sendKey(keyCode: 36, modifiers: [])
         Thread.sleep(forTimeInterval: delay * 1.2)
         sendKey(keyCode: 48, modifiers: [])
         Thread.sleep(forTimeInterval: delay * 1.2)
         sendKey(keyCode: 36, modifiers: [])
-        Thread.sleep(forTimeInterval: delay * 2.0)
+        Thread.sleep(forTimeInterval: delay * 2.5)
         
         // Now find the chat content area
         // This is complex - need to find the message area
@@ -179,6 +183,7 @@ struct ReadCommand: ParsableCommand {
             let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
             up?.post(tap: .cghidEventTap)
         }
+        Thread.sleep(forTimeInterval: 0.05)
     }
 
     func pasteString(_ text: String) -> Bool {
