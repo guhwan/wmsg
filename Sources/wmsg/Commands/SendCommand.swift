@@ -108,18 +108,44 @@ struct SendCommand: ParsableCommand {
             }
             guard recipientTyped else { return }
 
+            var openChatAttempt = 0
             let chatOpened = runStage("open-chat", retries: maxRetries) {
-                print("⬇️ Selecting first result...")
-                sendKey(keyCode: 125, modifiers: [])
-                Thread.sleep(forTimeInterval: delay)
-                print("⏎ Opening chat...")
-                sendKey(keyCode: 36, modifiers: [])
-                Thread.sleep(forTimeInterval: delay)
-                sendKey(keyCode: 36, modifiers: [])
+                openChatAttempt += 1
+
+                switch openChatAttempt {
+                case 1:
+                    print("⬇️ Selecting first result (strategy A: ↓ + Enter)...")
+                    sendKey(keyCode: 125, modifiers: [])
+                    Thread.sleep(forTimeInterval: delay)
+                    sendKey(keyCode: 36, modifiers: [])
+                case 2:
+                    print("⬇️ Selecting first result (strategy B: ↓↓ + Enter)...")
+                    sendKey(keyCode: 125, modifiers: [])
+                    Thread.sleep(forTimeInterval: delay * 0.4)
+                    sendKey(keyCode: 125, modifiers: [])
+                    Thread.sleep(forTimeInterval: delay)
+                    sendKey(keyCode: 36, modifiers: [])
+                case 3:
+                    print("↹ Selecting first result (strategy C: Tab + Enter)...")
+                    sendKey(keyCode: 48, modifiers: []) // Tab
+                    Thread.sleep(forTimeInterval: delay)
+                    sendKey(keyCode: 36, modifiers: [])
+                default:
+                    print("🔁 Reselect flow (strategy D: reopen new chat)")
+                    sendKey(keyCode: 45, modifiers: .command) // Cmd+N
+                    Thread.sleep(forTimeInterval: delay)
+                    _ = pasteString(recipient)
+                    Thread.sleep(forTimeInterval: delay)
+                    sendKey(keyCode: 125, modifiers: [])
+                    Thread.sleep(forTimeInterval: delay)
+                    sendKey(keyCode: 36, modifiers: [])
+                }
+
                 Thread.sleep(forTimeInterval: delay * 2)
 
                 traceFocused(app)
                 if let focused = app.focusedElement(),
+                   focused.role == "AXTextField",
                    let value = focused.stringValue,
                    !value.isEmpty,
                    value.contains(recipient) {
@@ -127,9 +153,10 @@ struct SendCommand: ParsableCommand {
                     return false
                 }
 
-                // success criteria: composer available OR focus changed away from search text field context
+                // success criteria: composer available OR search placeholder no longer focused
                 if app.findMessageInput() != nil { return true }
-                return app.focusedElement() != nil
+                if let focused = app.focusedElement(), focused.role != "AXTextField" { return true }
+                return false
             }
             guard chatOpened else {
                 print("❌ Chat open failed after \(maxRetries) retries.")
