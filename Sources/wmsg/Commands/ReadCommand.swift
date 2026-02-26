@@ -1,5 +1,7 @@
 import Foundation
 import ArgumentParser
+import AppKit
+import Carbon.HIToolbox
 
 struct ReadCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -17,8 +19,11 @@ struct ReadCommand: ParsableCommand {
     @Argument(help: "Contact name or chat name")
     var recipient: String
     
-    @Option(name: .short, help: "Maximum number of messages to show")
+    @Option(name: [.short, .long], help: "Maximum number of messages to show")
     var limit: Int = 20
+
+    @Option(name: [.short, .long], help: "Delay between actions in seconds")
+    var delay: Double = 1.0
     
     func run() throws {
         print("📥 Reading messages from: \(recipient)\n")
@@ -29,24 +34,43 @@ struct ReadCommand: ParsableCommand {
             return
         }
         
+        // Ensure WhatsApp is open and frontmost
+        launchWhatsAppViaOpen()
+        Thread.sleep(forTimeInterval: delay * 0.4)
+
         let app = try WhatsAppApp()
-        
-        // Find the chat
-        print("🔍 Searching for chat: \(recipient)")
-        
-        // First try to find existing chat
-        guard let chat = app.findChat(named: recipient) else {
-            print("❌ Chat not found: \(recipient)")
-            return
-        }
-        
-        // Open the chat
-        try chat.press()
-        Thread.sleep(forTimeInterval: 0.5)
+        app.process?.activate(options: [.activateIgnoringOtherApps])
+        Thread.sleep(forTimeInterval: delay)
+
+        print("🔍 Opening chat: \(recipient)")
+
+        // Open new chat (Cmd+N), focus search, type recipient, open chat
+        sendKey(keyCode: 45, modifiers: .command) // Cmd+N
+        Thread.sleep(forTimeInterval: delay * 2)
+
+        // Tab twice to ensure search field focus
+        sendKey(keyCode: 48, modifiers: [])
+        Thread.sleep(forTimeInterval: delay * 0.35)
+        sendKey(keyCode: 48, modifiers: [])
+        Thread.sleep(forTimeInterval: delay * 0.5)
+
+        // Clear + paste recipient
+        sendKey(keyCode: 0, modifiers: .command) // Cmd+A
+        Thread.sleep(forTimeInterval: 0.1)
+        _ = pasteString(recipient)
+        Thread.sleep(forTimeInterval: delay)
+
+        // Open chat: Enter → Tab → Enter
+        sendKey(keyCode: 36, modifiers: [])
+        Thread.sleep(forTimeInterval: delay * 1.2)
+        sendKey(keyCode: 48, modifiers: [])
+        Thread.sleep(forTimeInterval: delay * 1.2)
+        sendKey(keyCode: 36, modifiers: [])
+        Thread.sleep(forTimeInterval: delay * 2.0)
         
         // Now find the chat content area
         // This is complex - need to find the message area
-        guard let window = app.mainWindow else {
+        guard let window = app.ensureWindow() else {
             print("❌ Could not get window")
             return
         }
@@ -75,5 +99,60 @@ struct ReadCommand: ParsableCommand {
         
         print("⚠️  Could not find message content area")
         print("   Try using 'wmsg inspect' to explore the UI structure")
+    }
+
+    // Helpers
+    func launchWhatsAppViaOpen() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-a", "WhatsApp.app"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+
+    func sendKey(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        let key = CGKeyCode(keyCode)
+
+        if modifiers.isEmpty {
+            clearModifierKeys(source: source)
+        }
+
+        if modifiers.isEmpty {
+            let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
+            let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+            down?.post(tap: .cghidEventTap)
+            up?.post(tap: .cghidEventTap)
+        } else {
+            var flags: CGEventFlags = []
+            if modifiers.contains(.command) { flags.insert(.maskCommand) }
+            if modifiers.contains(.shift) { flags.insert(.maskShift) }
+            if modifiers.contains(.option) { flags.insert(.maskAlternate) }
+            if modifiers.contains(.control) { flags.insert(.maskControl) }
+
+            let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
+            let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+            down?.flags = flags
+            up?.flags = flags
+            down?.post(tap: .cghidEventTap)
+            up?.post(tap: .cghidEventTap)
+            clearModifierKeys(source: source)
+        }
+    }
+
+    func clearModifierKeys(source: CGEventSource?) {
+        [55, 56, 58, 59].forEach { code in
+            let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
+            up?.post(tap: .cghidEventTap)
+        }
+    }
+
+    func pasteString(_ text: String) -> Bool {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        guard pb.setString(text, forType: .string) else { return false }
+        sendKey(keyCode: 9, modifiers: .command) // Cmd+V
+        Thread.sleep(forTimeInterval: 0.25)
+        return true
     }
 }
