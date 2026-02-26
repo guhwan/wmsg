@@ -10,7 +10,15 @@ class WhatsAppApp {
     
     init() throws {
         // Find WhatsApp process using bundle identifier
-        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "net.whatsapp.WhatsApp")
+        var runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "net.whatsapp.WhatsApp")
+
+        // Auto-launch if not running: open -a WhatsApp.app
+        if runningApps.isEmpty {
+            try Self.launchWhatsApp()
+            Thread.sleep(forTimeInterval: 1.5)
+            runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "net.whatsapp.WhatsApp")
+        }
+
         guard let whatsapp = runningApps.first else {
             throw WhatsAppError.appNotRunning
         }
@@ -19,6 +27,13 @@ class WhatsAppApp {
         // Application AX element
         self.appElement = UIElement(AXUIElementCreateApplication(whatsapp.processIdentifier))
         self.mainWindow = appElement.findChild(role: "AXWindow")
+    }
+
+    private static func launchWhatsApp() throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        process.arguments = ["-a", "WhatsApp.app"]
+        try process.run()
     }
     
     func ensureWindow(timeout: TimeInterval = 2.0) -> UIElement? {
