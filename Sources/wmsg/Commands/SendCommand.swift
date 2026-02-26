@@ -31,6 +31,9 @@ struct SendCommand: ParsableCommand {
     @Option(name: .short, help: "Delay between actions in seconds")
     var delay: Double = 1.0
     
+    @Flag(name: .long, help: "Debug mode: do not press Enter to send")
+    var debugMode: Bool = false
+    
     func run() throws {
         print("📤 Send Command")
         print("  To: \(recipient)")
@@ -95,6 +98,12 @@ struct SendCommand: ParsableCommand {
                 typeString(message)
             }
             Thread.sleep(forTimeInterval: delay)
+            
+            if debugMode {
+                print("🧪 Debug mode: skipping Enter send")
+                print("✅ Message typed (not sent)")
+                return
+            }
             
             // Press Enter to send
             print("📤 Sending message...")

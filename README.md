@@ -45,6 +45,11 @@ swift run wmsg send "나" "테스트 메시지"
 swift run wmsg send "Mom" "Hello" --delay 2
 ```
 
+**Debug mode (type message but do NOT press Enter):**
+```bash
+swift run wmsg send "Mom" "Hello" --debug-mode
+```
+
 ### Check Status
 
 ```bash
