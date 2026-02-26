@@ -33,6 +33,9 @@ struct SendCommand: ParsableCommand {
     
     @Flag(name: .long, help: "Debug mode: do not press Enter to send")
     var debugMode: Bool = false
+
+    @Option(name: .long, help: "Max retries per stage")
+    var maxRetries: Int = 5
     
     func run() throws {
         print("📤 Send Command")
@@ -53,107 +56,121 @@ struct SendCommand: ParsableCommand {
         let ax = AXActionRunner(traceEnabled: trace)
         
         do {
-            // Get WhatsApp and ensure it's active
             let app = try WhatsAppApp()
-            
-            // Activate WhatsApp
-            app.process?.activate(options: [.activateIgnoringOtherApps])
-            Thread.sleep(forTimeInterval: delay)
-            traceLog("Activated WhatsApp")
-            traceFocused(app)
-            
-            // Open new chat with Cmd+N
-            print("🔨 Opening new chat (Cmd+N)...")
-            sendKey(keyCode: 45, modifiers: .command) // Cmd+N
-            Thread.sleep(forTimeInterval: delay * 2)
-            
-            // Wait for search field focus
-            print("🔍 Typing recipient name: \(recipient)")
-            if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 5) {
-                traceElement(focused, label: "focused-after-cmdN")
-                _ = ax.focusWithVerification(focused, label: "search field")
-                if !pasteString(recipient) {
-                    traceLog("paste recipient failed; fallback typing")
-                    typeString(recipient)
-                }
-            } else {
-                traceLog("No focused element after Cmd+N; fallback typing")
-                if !pasteString(recipient) {
-                    typeString(recipient)
-                }
-            }
-            Thread.sleep(forTimeInterval: delay * 2)
-            traceFocused(app)
-            
-            // Select first result + open chat (with retry)
-            print("⬇️ Selecting first result...")
-            sendKey(keyCode: 125, modifiers: []) // Down arrow
-            Thread.sleep(forTimeInterval: delay)
-            
-            print("⏎ Opening chat...")
-            var openedChat = false
-            for attempt in 1...3 {
-                sendKey(keyCode: 36, modifiers: []) // Enter
+
+            let activated = runStage("activate-whatsapp", retries: maxRetries) {
+                app.process?.activate(options: [.activateIgnoringOtherApps])
                 Thread.sleep(forTimeInterval: delay)
-                sendKey(keyCode: 36, modifiers: []) // Enter again (IME/selection confirm)
+                traceLog("Activated WhatsApp")
+                traceFocused(app)
+                return app.focusedElement() != nil || app.ensureWindow() != nil
+            }
+            guard activated else { return }
+
+            let openedNewChat = runStage("open-new-chat", retries: maxRetries) {
+                print("🔨 Opening new chat (Cmd+N)...")
+                sendKey(keyCode: 45, modifiers: .command)
                 Thread.sleep(forTimeInterval: delay * 2)
-                
-                traceLog("open-chat attempt=\(attempt)")
+                if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 3) {
+                    traceElement(focused, label: "focused-after-cmdN")
+                    return true
+                }
+                return false
+            }
+            guard openedNewChat else { return }
+
+            let recipientTyped = runStage("type-recipient", retries: maxRetries) {
+                print("🔍 Typing recipient name: \(recipient)")
+                if let focused = app.focusedElement() {
+                    _ = ax.focusWithVerification(focused, label: "search field")
+                }
+                let ok = pasteString(recipient)
+                if !ok { typeString(recipient) }
+                Thread.sleep(forTimeInterval: delay)
+                traceFocused(app)
+                return true
+            }
+            guard recipientTyped else { return }
+
+            let chatOpened = runStage("open-chat", retries: maxRetries) {
+                print("⬇️ Selecting first result...")
+                sendKey(keyCode: 125, modifiers: [])
+                Thread.sleep(forTimeInterval: delay)
+                print("⏎ Opening chat...")
+                sendKey(keyCode: 36, modifiers: [])
+                Thread.sleep(forTimeInterval: delay)
+                sendKey(keyCode: 36, modifiers: [])
+                Thread.sleep(forTimeInterval: delay * 2)
+
                 traceFocused(app)
                 if let focused = app.focusedElement(),
                    let value = focused.stringValue,
                    !value.isEmpty,
                    value.contains(recipient) {
-                    print("⚠️ Still focused on search field (attempt \(attempt))")
-                    continue
+                    print("⚠️ Still focused on search field")
+                    return false
                 }
-                openedChat = true
-                break
+
+                // success criteria: composer available OR focus changed away from search text field context
+                if app.findMessageInput() != nil { return true }
+                return app.focusedElement() != nil
             }
-            
-            if !openedChat {
-                print("❌ Chat open failed: still in search field. (recipient=\(recipient))")
-                print("   Tip: try a shorter name or exact WhatsApp contact name.")
+            guard chatOpened else {
+                print("❌ Chat open failed after \(maxRetries) retries.")
                 return
             }
-            
-            // Close potential search overlay and type message via paste
-            sendKey(keyCode: 53, modifiers: []) // Esc
-            Thread.sleep(forTimeInterval: delay * 0.5)
 
-            print("⌨️ Typing message...")
-            if let input = app.findMessageInput() {
-                traceElement(input, label: "message-input")
-                _ = ax.focusWithVerification(input, label: "message input")
-            } else {
-                traceLog("findMessageInput returned nil; fallback to current focus")
-                traceFocused(app)
+            let messageTyped = runStage("type-message", retries: maxRetries) {
+                sendKey(keyCode: 53, modifiers: []) // Esc
+                Thread.sleep(forTimeInterval: delay * 0.5)
+                print("⌨️ Typing message...")
+                if let input = app.findMessageInput() {
+                    traceElement(input, label: "message-input")
+                    _ = ax.focusWithVerification(input, label: "message input")
+                } else {
+                    traceLog("findMessageInput returned nil; fallback to current focus")
+                    traceFocused(app)
+                }
+                let ok = pasteString(message)
+                if !ok { typeString(message) }
+                Thread.sleep(forTimeInterval: delay)
+                return true
             }
+            guard messageTyped else { return }
 
-            if !pasteString(message) {
-                traceLog("paste message failed; fallback typing")
-                typeString(message)
-            }
-            Thread.sleep(forTimeInterval: delay)
-            
             if debugMode {
                 print("🧪 Debug mode: skipping Enter send")
                 print("✅ Message typed (not sent)")
                 return
             }
-            
-            // Press Enter to send
-            print("📤 Sending message...")
-            sendKey(keyCode: 36, modifiers: []) // Enter
-            Thread.sleep(forTimeInterval: delay)
-            
-            print("✅ Message sent!")
-            
+
+            let sent = runStage("send-enter", retries: maxRetries) {
+                print("📤 Sending message...")
+                sendKey(keyCode: 36, modifiers: [])
+                Thread.sleep(forTimeInterval: delay)
+                return true
+            }
+            if sent { print("✅ Message sent!") }
         } catch {
             print("❌ Error: \(error)")
         }
     }
     
+    func runStage(_ name: String, retries: Int, action: () -> Bool) -> Bool {
+        let total = max(1, retries)
+        for attempt in 1...total {
+            traceLog("stage=\(name) attempt=\(attempt)")
+            if action() {
+                traceLog("stage=\(name) success")
+                return true
+            }
+            traceLog("stage=\(name) failed")
+            Thread.sleep(forTimeInterval: delay)
+        }
+        print("❌ Stage failed: \(name) (retries=\(total))")
+        return false
+    }
+
     // Wait for focused element
     func waitForFocusedElement(app: WhatsAppApp, ax: AXActionRunner, timeout: TimeInterval) -> UIElement? {
         var focused: UIElement?
