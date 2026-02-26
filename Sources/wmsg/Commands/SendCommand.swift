@@ -172,8 +172,17 @@ struct SendCommand: ParsableCommand {
 
             let sent = runStage("send-enter", retries: maxRetries) {
                 print("📤 Sending message...")
-                sendKey(keyCode: 36, modifiers: [])
+                // Try both Return and Keypad Enter for WhatsApp variants
+                sendKey(keyCode: 36, modifiers: []) // Return
+                Thread.sleep(forTimeInterval: delay * 0.5)
+                sendKey(keyCode: 76, modifiers: []) // Keypad Enter
                 Thread.sleep(forTimeInterval: delay)
+
+                // Best-effort fallback: press send button if discoverable
+                if let sendButton = app.findSendButton() {
+                    _ = try? sendButton.press()
+                    Thread.sleep(forTimeInterval: delay * 0.5)
+                }
                 return true
             }
             if sent { print("✅ Message sent!") }
