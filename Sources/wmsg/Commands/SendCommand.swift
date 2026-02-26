@@ -63,11 +63,12 @@ struct SendCommand: ParsableCommand {
                 Thread.sleep(forTimeInterval: delay)
                 traceLog("Activated WhatsApp")
                 traceFocused(app)
-                return app.focusedElement() != nil || app.ensureWindow() != nil
+                return ensureWhatsAppFront(app)
             }
             guard activated else { return }
 
             let openedNewChat = runStage("open-new-chat", retries: maxRetries) {
+                guard ensureWhatsAppFront(app) else { return false }
                 print("🔨 Opening new chat (Cmd+N)...")
                 sendKey(keyCode: 45, modifiers: .command)
                 Thread.sleep(forTimeInterval: delay * 2)
@@ -80,6 +81,7 @@ struct SendCommand: ParsableCommand {
             guard openedNewChat else { return }
 
             let recipientTyped = runStage("type-recipient", retries: maxRetries) {
+                guard ensureWhatsAppFront(app) else { return false }
                 print("🔍 Typing recipient name: \(recipient)")
 
                 // As requested: after Cmd+N, press Tab twice to activate search field
@@ -117,6 +119,7 @@ struct SendCommand: ParsableCommand {
             guard recipientTyped else { return }
 
             let chatOpened = runStage("open-chat", retries: maxRetries) {
+                guard ensureWhatsAppFront(app) else { return false }
                 print("⏎↹⏎ Opening chat (Enter → Tab → Enter)...")
 
                 sendKey(keyCode: 36, modifiers: []) // Enter
@@ -148,6 +151,7 @@ struct SendCommand: ParsableCommand {
             }
 
             let messageTyped = runStage("type-message", retries: maxRetries) {
+                guard ensureWhatsAppFront(app) else { return false }
                 // Do NOT send Esc here; on WhatsApp it can close overlay/chat depending on state.
                 print("⌨️ Typing message...")
                 if let input = app.findMessageInput() {
@@ -171,6 +175,7 @@ struct SendCommand: ParsableCommand {
             }
 
             let sent = runStage("send-enter", retries: maxRetries) {
+                guard ensureWhatsAppFront(app) else { return false }
                 print("📤 Sending message...")
                 // Try both Return and Keypad Enter for WhatsApp variants
                 sendKey(keyCode: 36, modifiers: []) // Return
@@ -204,6 +209,21 @@ struct SendCommand: ParsableCommand {
         }
         print("❌ Stage failed: \(name) (retries=\(total))")
         return false
+    }
+
+    func ensureWhatsAppFront(_ app: WhatsAppApp) -> Bool {
+        app.process?.activate(options: [.activateIgnoringOtherApps])
+        Thread.sleep(forTimeInterval: delay * 0.3)
+
+        guard let current = NSWorkspace.shared.frontmostApplication,
+              let wa = app.process else {
+            traceLog("front-check: missing current or wa process")
+            return false
+        }
+
+        let ok = current.processIdentifier == wa.processIdentifier
+        traceLog("front-check: current=\(current.localizedName ?? "?") ok=\(ok)")
+        return ok
     }
 
     // Wait for focused element
