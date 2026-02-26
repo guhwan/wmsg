@@ -117,14 +117,13 @@ struct SendCommand: ParsableCommand {
             guard recipientTyped else { return }
 
             let chatOpened = runStage("open-chat", retries: maxRetries) {
-                print("⬇️ Selecting first result (A-only: ↓ + Enter)...")
-                sendKey(keyCode: 125, modifiers: [])
-                Thread.sleep(forTimeInterval: delay)
+                print("⏎↹⏎ Opening chat (Enter → Tab → Enter)...")
 
-                // A strategy only: try Return then Keypad Enter
-                sendKey(keyCode: 36, modifiers: []) // Return
-                Thread.sleep(forTimeInterval: delay * 0.8)
-                sendKey(keyCode: 76, modifiers: []) // Keypad Enter
+                sendKey(keyCode: 36, modifiers: []) // Enter
+                Thread.sleep(forTimeInterval: delay * 0.6)
+                sendKey(keyCode: 48, modifiers: []) // Tab
+                Thread.sleep(forTimeInterval: delay * 0.6)
+                sendKey(keyCode: 36, modifiers: []) // Enter
 
                 Thread.sleep(forTimeInterval: delay * 2)
 
