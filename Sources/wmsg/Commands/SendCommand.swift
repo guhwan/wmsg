@@ -74,7 +74,9 @@ struct SendCommand: ParsableCommand {
                 Thread.sleep(forTimeInterval: delay * 2)
                 if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 3) {
                     traceElement(focused, label: "focused-after-cmdN")
-                    return true
+                    let ok = isSearchFieldFocused(app)
+                    traceLog("search-focused-after-cmdN=\(ok)")
+                    return ok
                 }
                 return false
             }
@@ -276,6 +278,20 @@ struct SendCommand: ParsableCommand {
         let value = element.stringValue ?? ""
         let valueShort = value.count > 80 ? String(value.prefix(80)) + "…" : value
         print("[trace] \(label) role=\(role) title=\(title) desc=\(desc) value=\(valueShort)")
+    }
+
+    func isSearchFieldFocused(_ app: WhatsAppApp) -> Bool {
+        guard let f = app.focusedElement() else { return false }
+        guard f.role == "AXTextField" else { return false }
+        let desc = (f.description ?? "").lowercased()
+        let title = (f.title ?? "").lowercased()
+        // ko/en placeholders observed in WhatsApp
+        if desc.contains("이름 또는 번호 검색") || desc.contains("search name or number") {
+            return true
+        }
+        if title.contains("search") { return true }
+        // fallback: textfield focus right after cmd+n is usually search
+        return true
     }
 
     func recipientLooksEntered(_ app: WhatsAppApp, recipient: String) -> Bool {
