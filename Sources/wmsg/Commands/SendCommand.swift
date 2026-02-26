@@ -22,7 +22,7 @@ struct SendCommand: ParsableCommand {
     @Argument(help: "Message to send")
     var message: String
     
-    @Flag(name: .short, help: "Enable trace logging")
+    @Flag(name: [.short, .long], help: "Enable trace logging")
     var trace: Bool = false
     
     @Flag(name: .long, help: "Just show what would be done without doing it")
@@ -59,6 +59,8 @@ struct SendCommand: ParsableCommand {
             // Activate WhatsApp
             app.process?.activate(options: [.activateIgnoringOtherApps])
             Thread.sleep(forTimeInterval: delay)
+            traceLog("Activated WhatsApp")
+            traceFocused(app)
             
             // Open new chat with Cmd+N
             print("🔨 Opening new chat (Cmd+N)...")
@@ -68,14 +70,18 @@ struct SendCommand: ParsableCommand {
             // Wait for search field focus
             print("🔍 Typing recipient name: \(recipient)")
             if let focused = waitForFocusedElement(app: app, ax: ax, timeout: delay * 5) {
+                traceElement(focused, label: "focused-after-cmdN")
                 ax.focusWithVerification(focused, label: "search field")
                 if !ax.setTextWithVerification(recipient, on: focused, label: "recipient") {
+                    traceLog("AX set recipient failed; fallback typing")
                     typeString(recipient)
                 }
             } else {
+                traceLog("No focused element after Cmd+N; fallback typing")
                 typeString(recipient)
             }
             Thread.sleep(forTimeInterval: delay * 2)
+            traceFocused(app)
             
             // Select first result + open chat (with retry)
             print("⬇️ Selecting first result...")
@@ -90,6 +96,8 @@ struct SendCommand: ParsableCommand {
                 sendKey(keyCode: 36, modifiers: []) // Enter again (IME/selection confirm)
                 Thread.sleep(forTimeInterval: delay * 2)
                 
+                traceLog("open-chat attempt=\(attempt)")
+                traceFocused(app)
                 if let focused = app.focusedElement(),
                    let value = focused.stringValue,
                    !value.isEmpty,
@@ -110,10 +118,13 @@ struct SendCommand: ParsableCommand {
             // Message input must be found; otherwise abort to avoid typing into search
             print("⌨️ Typing message...")
             guard let input = app.findMessageInput() else {
+                traceLog("findMessageInput returned nil")
+                traceFocused(app)
                 print("❌ Message input not found after chat open. Aborting to prevent wrong input target.")
                 print("   Tip: verify contact name exactly as shown in WhatsApp and try --delay 2 or 3")
                 return
             }
+            traceElement(input, label: "message-input")
             
             // Extra safety: if focused field still contains recipient, we're likely still in search
             if let focused = app.focusedElement(),
@@ -161,6 +172,30 @@ struct SendCommand: ParsableCommand {
             return focused != nil
         }
         return focused
+    }
+
+    func traceLog(_ msg: String) {
+        guard trace else { return }
+        print("[trace] \(msg)")
+    }
+
+    func traceFocused(_ app: WhatsAppApp) {
+        guard trace else { return }
+        guard let focused = app.focusedElement() else {
+            print("[trace] focused=nil")
+            return
+        }
+        traceElement(focused, label: "focused")
+    }
+
+    func traceElement(_ element: UIElement, label: String) {
+        guard trace else { return }
+        let role = element.role ?? "nil"
+        let title = element.title ?? ""
+        let desc = element.description ?? ""
+        let value = element.stringValue ?? ""
+        let valueShort = value.count > 80 ? String(value.prefix(80)) + "…" : value
+        print("[trace] \(label) role=\(role) title=\(title) desc=\(desc) value=\(valueShort)")
     }
     
     // Helper function to send keyboard shortcut
