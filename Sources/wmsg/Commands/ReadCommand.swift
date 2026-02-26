@@ -102,11 +102,15 @@ struct ReadCommand: ParsableCommand {
         ]
 
         let filtered = texts.compactMap { el -> String? in
-            guard let v = el.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !v.isEmpty else { return nil }
-            if ignore.contains(where: { v.localizedCaseInsensitiveContains($0) }) { return nil }
-            if v.count <= 1 { return nil }
-            return v
+            let raw = (el.stringValue ?? el.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { return nil }
+            if ignore.contains(where: { raw.localizedCaseInsensitiveContains($0) }) { return nil }
+            if raw.count <= 1 { return nil }
+            // Drop obvious code dumps or command output noise
+            if raw.contains("struct SendCommand") || raw.contains("swift run wmsg") {
+                return nil
+            }
+            return raw
         }
 
         guard filtered.count >= 3 else { return false }
