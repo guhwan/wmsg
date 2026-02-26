@@ -157,19 +157,25 @@ struct ReadCommand: ParsableCommand {
         // "메시지, Yes, 2025년11월29일오후3:51, ‎La Casa님께 받았습니다"
         // "메시지, Hi, ... , 2025년..., ‎La Casa님께 받았습니다"
 
-        let parts = raw.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
+        // Strip the tail after sender marker ("님께")
+        var body = raw
+        if let range = raw.range(of: "님께") {
+            body = String(raw[..<range.lowerBound])
+        }
+
+        let parts = body.split(separator: ",", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard parts.count >= 3 else { return nil }
 
-        let prefix = String(parts[0])
-        let message = String(parts[1])
-        let time = String(parts[2])
+        let prefix = String(parts.first ?? "")
+        let time = String(parts.last ?? "")
+        let message = parts.dropFirst().dropLast().joined(separator: ", ")
 
         var sender = ""
         if prefix.contains("내 메시지") {
             sender = "나"
         } else {
-            // try to extract sender from tail "...님께 받았습니다/보냈습니다"
+            // sender is last token before "님께" marker
             if let range = raw.range(of: "님께") {
                 let before = String(raw[..<range.lowerBound])
                 if let lastComma = before.split(separator: ",").last {
