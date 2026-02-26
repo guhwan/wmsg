@@ -56,6 +56,10 @@ struct SendCommand: ParsableCommand {
         let ax = AXActionRunner(traceEnabled: trace)
         
         do {
+            // Explicit first-step launch/focus via open -a (once at command start)
+            launchWhatsAppViaOpen()
+            Thread.sleep(forTimeInterval: delay * 0.4)
+
             let app = try WhatsAppApp()
 
             let activated = runStage("activate-whatsapp", retries: maxRetries) {
