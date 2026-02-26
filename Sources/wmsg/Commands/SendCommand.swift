@@ -108,38 +108,15 @@ struct SendCommand: ParsableCommand {
             }
             guard recipientTyped else { return }
 
-            var openChatAttempt = 0
             let chatOpened = runStage("open-chat", retries: maxRetries) {
-                openChatAttempt += 1
+                print("⬇️ Selecting first result (A-only: ↓ + Enter)...")
+                sendKey(keyCode: 125, modifiers: [])
+                Thread.sleep(forTimeInterval: delay)
 
-                switch openChatAttempt {
-                case 1:
-                    print("⬇️ Selecting first result (strategy A: ↓ + Enter)...")
-                    sendKey(keyCode: 125, modifiers: [])
-                    Thread.sleep(forTimeInterval: delay)
-                    sendKey(keyCode: 36, modifiers: [])
-                case 2:
-                    print("⬇️ Selecting first result (strategy B: ↓↓ + Enter)...")
-                    sendKey(keyCode: 125, modifiers: [])
-                    Thread.sleep(forTimeInterval: delay * 0.4)
-                    sendKey(keyCode: 125, modifiers: [])
-                    Thread.sleep(forTimeInterval: delay)
-                    sendKey(keyCode: 36, modifiers: [])
-                case 3:
-                    print("↹ Selecting first result (strategy C: Tab + Enter)...")
-                    sendKey(keyCode: 48, modifiers: []) // Tab
-                    Thread.sleep(forTimeInterval: delay)
-                    sendKey(keyCode: 36, modifiers: [])
-                default:
-                    print("🔁 Reselect flow (strategy D: reopen new chat)")
-                    sendKey(keyCode: 45, modifiers: .command) // Cmd+N
-                    Thread.sleep(forTimeInterval: delay)
-                    _ = pasteString(recipient)
-                    Thread.sleep(forTimeInterval: delay)
-                    sendKey(keyCode: 125, modifiers: [])
-                    Thread.sleep(forTimeInterval: delay)
-                    sendKey(keyCode: 36, modifiers: [])
-                }
+                // A strategy only: try Return then Keypad Enter
+                sendKey(keyCode: 36, modifiers: []) // Return
+                Thread.sleep(forTimeInterval: delay * 0.8)
+                sendKey(keyCode: 76, modifiers: []) // Keypad Enter
 
                 Thread.sleep(forTimeInterval: delay * 2)
 
@@ -153,7 +130,6 @@ struct SendCommand: ParsableCommand {
                     return false
                 }
 
-                // success criteria: composer available OR search placeholder no longer focused
                 if app.findMessageInput() != nil { return true }
                 if let focused = app.focusedElement(), focused.role != "AXTextField" { return true }
                 return false
